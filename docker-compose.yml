@@ -1,0 +1,62 @@
+version: "3.9"
+
+services:
+  api:
+    build: .
+    ports:
+      - "8001:8001"
+    env_file: .env
+    volumes:
+      - .:/app
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:                          # NEW
+        condition: service_healthy    # NEW
+    restart: unless-stopped
+
+  worker:                             # NEW SERVICE
+    build: .
+    command: celery -A app.celery_app worker --loglevel=info
+    env_file: .env
+    volumes:
+      - .:/app
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: vendorpay
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: vendorpay_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vendorpay -d vendorpay_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:                              # NEW SERVICE
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres_data:
